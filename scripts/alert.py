@@ -1,35 +1,49 @@
-import psutil
-import datetime
 import os
+import datetime
+import sys
 
-ALERT_FILE = "logs/alerts.log"
-THRESHOLDS = {"cpu": 80, "memory": 80, "disk": 90}
+sys.path.insert(0, os.path.dirname(__file__))
+from collector import MetricsCollector, load_config
 
-def get_timestamp():
-    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-def check_and_alert():
-    os.makedirs("logs", exist_ok=True)
+def evaluate_thresholds(metrics, thresholds):
+    """Pure function: checks metrics against thresholds, returns list of alert strings."""
     alerts = []
+    if metrics["cpu"] > thresholds["cpu"]:
+        alerts.append(f"[CRITICAL] CPU at {metrics['cpu']}% (threshold: {thresholds['cpu']}%)")
+    if metrics["memory"] > thresholds["memory"]:
+        alerts.append(
+            f"[CRITICAL] Memory at {metrics['memory']}% (threshold: {thresholds['memory']}%)"
+        )
+    if metrics["disk"] > thresholds["disk"]:
+        alerts.append(
+            f"[CRITICAL] Disk at {metrics['disk']}% (threshold: {thresholds['disk']}%)"
+        )
+    return alerts
 
-    cpu = psutil.cpu_percent(interval=1)
-    mem = psutil.virtual_memory().percent
-    disk = psutil.disk_usage('/').percent
 
-    if cpu > THRESHOLDS["cpu"]:
-        alerts.append(f"[{get_timestamp()}] CRITICAL: CPU at {cpu}%")
-    if mem > THRESHOLDS["memory"]:
-        alerts.append(f"[{get_timestamp()}] CRITICAL: Memory at {mem}%")
-    if disk > THRESHOLDS["disk"]:
-        alerts.append(f"[{get_timestamp()}] CRITICAL: Disk at {disk}%")
+def run():
+    config = load_config()
+    thresholds = config["thresholds"]
+    alert_file = os.path.join(
+        config["logging"]["log_dir"], config["logging"]["alert_file"]
+    )
+    os.makedirs(config["logging"]["log_dir"], exist_ok=True)
 
+    collector = MetricsCollector()
+    metrics = collector.collect()
+    alerts = evaluate_thresholds(metrics, thresholds)
+
+    timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     if alerts:
-        for a in alerts:
-            print(a)
-            with open(ALERT_FILE, "a") as f:
-                f.write(a + "\n")
+        for alert in alerts:
+            line = f"[{timestamp}] {alert}"
+            print(line)
+            with open(alert_file, "a") as f:
+                f.write(line + "\n")
     else:
-        print(f"[{get_timestamp()}] All systems OK.")
+        print(f"[{timestamp}] All systems OK.")
+
 
 if __name__ == "__main__":
-    check_and_alert()
+    run()

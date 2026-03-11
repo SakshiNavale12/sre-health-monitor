@@ -1,62 +1,65 @@
-import psutil
-import datetime
 import os
+import sys
 
-LOG_DIR = "logs"
-LOG_FILE = os.path.join(LOG_DIR, "health_report.log")
+sys.path.insert(0, os.path.dirname(__file__))
+from collector import MetricsCollector, load_config
+from alert import evaluate_thresholds
+from anomaly_detector import AnomalyDetector
 
-def get_timestamp():
-    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-def check_cpu():
-    return psutil.cpu_percent(interval=1)
-
-def check_memory():
-    return psutil.virtual_memory().percent
-
-def check_disk():
-    return psutil.disk_usage('/').percent
-
-def check_processes():
-    return len(list(psutil.process_iter(['pid', 'name'])))
-
-def log_report():
-    cpu    = check_cpu()
-    memory = check_memory()
-    disk   = check_disk()
-    procs  = check_processes()
-
-    report = f"""
+def format_report(metrics):
+    return f"""
 ==========================================
   SYSTEM HEALTH REPORT
-  Timestamp : {get_timestamp()}
+  Timestamp : {metrics['timestamp']}
 ==========================================
-  CPU Usage    : {cpu}%
-  Memory Usage : {memory}%
-  Disk Usage   : {disk}%
-  Running Procs: {procs}
+  CPU Usage    : {metrics['cpu']}%
+  Memory Usage : {metrics['memory']}%
+  Disk Usage   : {metrics['disk']}%
+  Running Procs: {metrics['processes']}
 ==========================================
 """
-    print(report)
-    os.makedirs(LOG_DIR, exist_ok=True)
-    with open(LOG_FILE, "a") as f:
+
+
+def save_report(report, log_file):
+    os.makedirs(os.path.dirname(log_file), exist_ok=True)
+    with open(log_file, "a") as f:
         f.write(report)
 
-    alerts = []
-    if cpu > 80:
-        alerts.append(f"[ALERT] High CPU Usage: {cpu}%")
-    if memory > 80:
-        alerts.append(f"[ALERT] High Memory Usage: {memory}%")
-    if disk > 90:
-        alerts.append(f"[ALERT] High Disk Usage: {disk}%")
 
+def log_report():
+    config = load_config()
+    log_file = os.path.join(
+        config["logging"]["log_dir"], config["logging"]["health_report_file"]
+    )
+    anomaly_file = os.path.join(
+        config["logging"]["log_dir"], config["logging"]["anomaly_file"]
+    )
+
+    collector = MetricsCollector()
+    detector = AnomalyDetector(
+        window_size=config["anomaly_detection"]["window_size"],
+        z_threshold=config["anomaly_detection"]["z_score_threshold"],
+    )
+
+    metrics = collector.collect()
+    report = format_report(metrics)
+    print(report)
+    save_report(report, log_file)
+
+    alerts = evaluate_thresholds(metrics, config["thresholds"])
     if alerts:
         for alert in alerts:
             print(alert)
-            with open(LOG_FILE, "a") as f:
+            with open(log_file, "a") as f:
                 f.write(alert + "\n")
     else:
         print("[OK] All systems normal.")
+
+    anomalies = detector.update(metrics)
+    if anomalies:
+        detector.log_anomalies(anomalies, anomaly_file)
+
 
 if __name__ == "__main__":
     log_report()

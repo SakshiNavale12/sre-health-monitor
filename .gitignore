@@ -1,3 +1,10 @@
 logs/
 __pycache__/
 *.pyc
+*.egg-info/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+venv/
+.venv/

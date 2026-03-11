@@ -1,0 +1,18 @@
+thresholds:
+  cpu: 80
+  memory: 80
+  disk: 90
+  process_count: 300
+
+anomaly_detection:
+  window_size: 20
+  z_score_threshold: 2.5
+
+logging:
+  log_dir: "logs"
+  health_report_file: "health_report.log"
+  alert_file: "alerts.log"
+  anomaly_file: "anomalies.log"
+
+monitor:
+  interval_seconds: 5
